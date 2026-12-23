@@ -1,0 +1,68 @@
+flowchart TB
+  classDef cont fill:#438dd5,stroke:#2e6295,color:#fff
+  classDef comp fill:#85bbf0,stroke:#5d82a8,color:#000
+  classDef db fill:#2e6295,stroke:#1d3f61,color:#fff
+  classDef ext fill:#8a8a8a,stroke:#6b6b6b,color:#fff
+
+  gw["Amazon API Gateway"]:::cont
+
+  subgraph TRF["MS Transferencias y Pagos"]
+    direction TB
+    tCtl["<b>TransferenciaController</b><br/>REST · Idempotency-Key"]:::comp
+    tStep["<b>StepUpValidator</b><br/>Exige OTP / biometría<br/>(acr del token)"]:::comp
+    tSaga["<b>Orquestador Saga</b><br/>débito → envío → confirmación<br/>con compensaciones"]:::comp
+    tStr["<b>Strategy por tipo</b><br/>Propia · Interbancaria · Pago"]:::comp
+    tRepo["<b>Repositorio</b><br/>JPA"]:::comp
+    tOut["<b>Outbox Relay</b><br/>Publica eventos de forma confiable"]:::comp
+    tCtl --> tStep --> tSaga --> tStr
+    tSaga --> tRepo
+    tRepo --> tOut
+  end
+
+  fra["<b>MS Límites y Antifraude</b><br/>Reglas + scoring"]:::cont
+  ben["<b>MS Beneficiarios</b>"]:::cont
+  int["<b>MS Integración Core (ACL)</b>"]:::cont
+  red["<b>Red interbancaria</b>"]:::ext
+  aurora[("<b>Aurora PostgreSQL</b><br/>transferencias + outbox")]:::db
+  bus[["<b>Amazon MSK (Kafka)</b><br/>tópicos: transacciones,<br/>accesos, seguridad, onboarding"]]:::db
+
+  subgraph NOT["MS Notificaciones"]
+    direction TB
+    nCon["<b>EventConsumer</b><br/>grupo de consumidores"]:::comp
+    nPref["<b>Preferencias</b><br/>canal por cliente"]:::comp
+    nTpl["<b>Plantillas</b>"]:::comp
+    nDisp["<b>Dispatcher (Strategy)</b><br/>con fallback entre canales"]:::comp
+    nCon --> nPref --> nTpl --> nDisp
+  end
+
+  subgraph AUD["MS Auditoría"]
+    direction TB
+    aCon["<b>EventConsumer</b>"]:::comp
+    aSig["<b>Integridad</b><br/>hash encadenado<br/>+ firma KMS"]:::comp
+    aWr["<b>AuditWriter</b><br/>append-only"]:::comp
+    aQry["<b>AuditQuery API</b><br/>para cumplimiento"]:::comp
+    aCon --> aSig --> aWr
+  end
+
+  ses["Amazon SES<br/>(email)"]:::ext
+  sms["Amazon SNS / Twilio<br/>(SMS)"]:::ext
+  push["FCM / APNs<br/>(push)"]:::ext
+  sqs[["SQS DLQ<br/>reintentos"]]:::db
+  ddb[("<b>DynamoDB</b><br/>auditoría (PITR)")]:::db
+  s3[("<b>S3 Object Lock</b><br/>archivo WORM · años de retención")]:::db
+
+  gw -- "HTTPS · mTLS" --> tCtl
+  tSaga -- "gRPC · mTLS" --> fra
+  tSaga -- "gRPC · mTLS" --> ben
+  tStr -- "gRPC · mTLS" --> int
+  tStr -- "ISO 20022 · mTLS" --> red
+  tRepo --> aurora
+  tOut -- "Kafka · TLS + SASL/IAM" --> bus
+  bus --> nCon
+  bus --> aCon
+  nDisp --> ses
+  nDisp --> sms
+  nDisp --> push
+  nDisp -. "fallos" .-> sqs
+  aWr --> ddb
+  ddb -. "DynamoDB Streams / export" .-> s3

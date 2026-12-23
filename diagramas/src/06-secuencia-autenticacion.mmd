@@ -1,0 +1,25 @@
+sequenceDiagram
+  autonumber
+  actor U as Cliente
+  participant A as App móvil (Flutter)
+  participant B as Navegador del sistema
+  participant I as Proveedor de Identidad (OIDC)
+  participant G as API Gateway
+  participant M as Microservicio
+
+  U->>A: Abre la app
+  A->>A: Genera code_verifier y code_challenge (S256), state y nonce
+  A->>B: /authorize?response_type=code&code_challenge=...&scope=openid accounts
+  B->>I: Solicitud de autorización (PAR recomendado)
+  I->>U: Pide usuario y clave (+ factor adicional según riesgo)
+  U->>I: Credenciales + OTP / biometría FIDO2
+  I-->>A: Redirección con authorization code (App Link / Universal Link)
+  A->>I: /token (code + code_verifier + prueba DPoP)
+  I-->>A: access token (5 min) + refresh token rotativo + id token
+  A->>A: Guarda refresh token en Keychain/Keystore protegido por biometría
+  A->>G: GET /v1/movimientos (Bearer + DPoP)
+  G->>G: Lambda Authorizer: token (firma, exp, aud, scopes) y prueba DPoP (jti sin usar)
+  G->>M: Petición autorizada (VPC Link)
+  M-->>A: 200 OK
+  Note over A,I: Siguientes ingresos: Face ID o huella desbloquea el refresh token<br/>y se obtiene un access token nuevo sin volver a escribir la clave
+  Note over A,M: Transferencias: step-up (acr alto) con OTP o biometría antes de ejecutar

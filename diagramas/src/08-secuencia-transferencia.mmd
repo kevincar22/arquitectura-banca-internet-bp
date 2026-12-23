@@ -1,0 +1,48 @@
+sequenceDiagram
+  autonumber
+  actor U as Cliente
+  participant A as App / SPA
+  participant G as API Gateway
+  participant T as MS Transferencias
+  participant F as MS Antifraude
+  participant C as ACL Core
+  participant R as Red interbancaria
+  participant DB as Aurora (+ outbox)
+  participant K as Kafka (MSK)
+  participant N as MS Notificaciones
+  participant AU as MS Auditoría
+
+  U->>A: Ingresa la transferencia interbancaria
+  A->>G: POST /v1/transferencias (Idempotency-Key, step-up)
+  G->>T: Petición autorizada
+  T->>F: Evalúa riesgo y límites
+  F-->>T: Aprobado
+  T->>DB: Guarda la transferencia PENDIENTE + evento en outbox (misma transacción)
+  T->>C: Debita la cuenta origen
+  C-->>T: Débito confirmado
+  T->>DB: Estado DEBITADA (referencia única end-to-end)
+  T->>R: Envía el pago (ISO 20022, misma referencia en cada reintento)
+  alt La red acepta
+    R-->>T: Aceptado
+    T->>DB: Estado COMPLETADA + evento TransferenciaCompletada
+  else La red rechaza de forma explícita
+    R-->>T: Rechazado (código de rechazo)
+    T->>DB: Estado RECHAZADA_RED
+    T->>C: Compensación: reversa del débito
+    T->>DB: Estado REVERSADA + evento TransferenciaFallida
+  else Timeout o corte de conexión (resultado desconocido)
+    T->>DB: Estado EN_VERIFICACION (no se reversa)
+    loop Consulta de estado con backoff
+      T->>R: Consulta el estado por la referencia
+    end
+    Note over T,R: Si sigue sin respuesta, la conciliación diaria con la red decide: completa o reversa
+  end
+  T-->>A: 202 Accepted + estado
+  DB-->>K: Outbox Relay publica los eventos
+  par Notificación obligatoria
+    K->>N: TransferenciaCompletada
+    N->>U: Push + email (y SMS si falla un canal)
+  and Registro de auditoría
+    K->>AU: Todos los eventos
+    AU->>AU: Encadena hash, firma y guarda (append-only)
+  end

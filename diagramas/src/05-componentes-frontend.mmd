@@ -1,0 +1,41 @@
+flowchart TB
+  classDef comp fill:#85bbf0,stroke:#5d82a8,color:#000
+  classDef cont fill:#438dd5,stroke:#2e6295,color:#fff
+  classDef ext fill:#8a8a8a,stroke:#6b6b6b,color:#fff
+
+  subgraph SPA["SPA Web · Angular (arquitectura por features)"]
+    direction TB
+    sShell["<b>Shell + Router</b><br/>lazy loading por módulo"]:::comp
+    sFeat["<b>Features</b><br/>Movimientos · Transferencias<br/>Pagos · Perfil"]:::comp
+    sState["<b>Estado</b><br/>NgRx Signals Store"]:::comp
+    sApi["<b>Cliente API</b><br/>HttpClient + interceptores<br/>(CSRF, errores, trazas)"]:::comp
+    sSec["<b>Seguridad</b><br/>CSP estricta, sin tokens<br/>en el navegador"]:::comp
+    sShell --> sFeat --> sState --> sApi
+    sSec -.- sApi
+  end
+
+  subgraph APP["App Móvil · Flutter (Clean Architecture)"]
+    direction TB
+    aUi["<b>Presentación</b><br/>Widgets + BLoC"]:::comp
+    aDom["<b>Dominio</b><br/>Casos de uso"]:::comp
+    aData["<b>Datos</b><br/>Repositorios + Dio"]:::comp
+    aAuth["<b>Auth</b><br/>AppAuth (PKCE) · refresh token<br/>en Keychain / Keystore"]:::comp
+    aBio["<b>Biometría local</b><br/>Face ID / huella para<br/>desbloquear la sesión"]:::comp
+    aOnb["<b>Onboarding</b><br/>SDK de captura facial<br/>y documento"]:::comp
+    aSec["<b>Protección</b><br/>pinning, detección root/jailbreak,<br/>ofuscación, RASP"]:::comp
+    aUi --> aDom --> aData
+    aAuth --> aData
+    aBio --> aAuth
+    aOnb --> aDom
+    aSec -.- aData
+  end
+
+  bff["BFF Web / Token Handler"]:::cont
+  apigw["Amazon API Gateway"]:::cont
+  idp["Proveedor de Identidad"]:::ext
+  bio["SDK / servicio biométrico"]:::ext
+
+  sApi -- "HTTPS · cookie HttpOnly, Secure, SameSite" --> bff
+  aData -- "HTTPS · Bearer (DPoP)" --> apigw
+  aAuth -- "Authorization Code + PKCE" --> idp
+  aOnb -- "Captura + liveness" --> bio

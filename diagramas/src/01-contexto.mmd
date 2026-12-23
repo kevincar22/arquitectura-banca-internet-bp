@@ -1,0 +1,28 @@
+flowchart TB
+  classDef person fill:#08427b,stroke:#052e56,color:#fff
+  classDef system fill:#1168bd,stroke:#0b4884,color:#fff
+  classDef ext fill:#8a8a8a,stroke:#6b6b6b,color:#fff
+
+  cliente["<b>Cliente BP</b><br/>[Persona]<br/>Consulta sus movimientos, hace<br/>transferencias y pagos"]:::person
+  nuevo["<b>Nuevo cliente</b><br/>[Persona]<br/>Se registra desde la app móvil<br/>con reconocimiento facial"]:::person
+
+  sbi["<b>Sistema de Banca por Internet BP</b><br/>[Sistema de software]<br/>Web y app móvil para consultar movimientos,<br/>transferir entre cuentas propias e<br/>interbancarias y realizar pagos"]:::system
+
+  idp["<b>Proveedor de Identidad</b><br/>[Producto existente de la compañía]<br/>Autentica usuarios con OAuth 2.0 / OpenID Connect"]:::ext
+  core["<b>Plataforma Core Bancaria</b><br/>[Sistema existente]<br/>Datos básicos del cliente, cuentas,<br/>movimientos y productos"]:::ext
+  comp["<b>Sistema Complementario de Clientes</b><br/>[Sistema existente]<br/>Información detallada del cliente"]:::ext
+  bio["<b>Servicio de Verificación de Identidad</b><br/>[Externo]<br/>Reconocimiento facial, prueba de vida<br/>y lectura de documento"]:::ext
+  regc["<b>Registro Civil</b><br/>[Externo]<br/>Fuente oficial de identidad"]:::ext
+  red["<b>Red de Pagos Interbancarios</b><br/>[Externo]<br/>Cámara de compensación / pagos<br/>en línea entre bancos"]:::ext
+  notif["<b>Proveedores de Notificaciones</b><br/>[Externos]<br/>Email, SMS y notificaciones push"]:::ext
+
+  cliente -- "Usa (web y móvil)" --> sbi
+  nuevo -- "Se registra (onboarding)" --> sbi
+  sbi -- "Delega el inicio de sesión" --> idp
+  sbi -- "Consulta clientes, movimientos;<br/>registra transacciones" --> core
+  sbi -- "Consulta detalle del cliente" --> comp
+  sbi -- "Valida rostro y documento" --> bio
+  bio -- "Coteja identidad" --> regc
+  sbi -- "Envía transferencias<br/>interbancarias" --> red
+  sbi -- "Solicita envío de avisos<br/>de cada movimiento" --> notif
+  notif -- "Email / SMS / Push" --> cliente

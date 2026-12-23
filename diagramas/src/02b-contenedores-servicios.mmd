@@ -1,0 +1,48 @@
+flowchart LR
+  classDef cont fill:#438dd5,stroke:#2e6295,color:#fff
+  classDef db fill:#2e6295,stroke:#1d3f61,color:#fff
+  classDef ext fill:#8a8a8a,stroke:#6b6b6b,color:#fff
+
+  apigw["<b>API Gateway</b>"]:::cont
+
+  subgraph MS["Microservicios (Amazon EKS · Java 21 · Spring Boot)"]
+    msCli["<b>Clientes</b><br/>Datos básicos y detallados"]:::cont
+    msMov["<b>Movimientos</b><br/>Histórico de movimientos"]:::cont
+    msTrf["<b>Transferencias y Pagos</b><br/>Propias, interbancarias<br/>y pagos (Saga)"]:::cont
+    msOnb["<b>Onboarding</b><br/>Alta con biometría"]:::cont
+    msBen["<b>Beneficiarios</b><br/>Cuentas de terceros"]:::cont
+    msFra["<b>Límites y Antifraude</b><br/>Reglas y scoring"]:::cont
+    msInt["<b>Integración Core (ACL)</b><br/>Adaptadores"]:::cont
+    msNot["<b>Notificaciones</b><br/>Email, SMS, push"]:::cont
+    msAud["<b>Auditoría</b><br/>Registro inmutable"]:::cont
+  end
+
+  redis[("<b>Caché</b><br/>[ElastiCache Redis]")]:::db
+  aurora[("<b>BD transaccional</b><br/>[Aurora PostgreSQL]<br/>un esquema por servicio")]:::db
+  bus[["<b>Bus de eventos</b><br/>[Amazon MSK · Kafka]"]]:::db
+  audDb[("<b>BD de auditoría</b><br/>[DynamoDB + S3 Object Lock]")]:::db
+
+  idp["<b>Proveedor de Identidad</b>"]:::ext
+  core["<b>Core Bancario</b>"]:::ext
+  comp["<b>Sistema Complementario</b>"]:::ext
+  bio["<b>Verificación biométrica</b><br/>coteja con el Registro Civil"]:::ext
+  red["<b>Red interbancaria</b>"]:::ext
+  prov["<b>SES · SNS / Twilio · FCM / APNs</b>"]:::ext
+
+  apigw --> msCli & msMov & msTrf & msOnb & msBen
+  msCli & msMov --> redis
+  msCli & msMov & msTrf & msOnb --> msInt
+  msTrf --> msFra & msBen
+  msTrf & msBen & msFra & msOnb & msNot --> aurora
+  msTrf -- "ISO 20022" --> red
+  msOnb -- "mTLS" --> bio
+  msOnb -- "Crea usuario" --> idp
+  msInt -- "Direct Connect" --> core
+  msInt -- "Direct Connect" --> comp
+  MS -- "Eventos de negocio<br/>y de acceso" --> bus
+  idp -. "Eventos de login" .-> bus
+  core -. "CDC" .-> bus
+  bus --> msNot
+  bus --> msAud
+  msAud --> audDb
+  msNot --> prov

@@ -1,0 +1,54 @@
+flowchart TB
+  classDef cont fill:#438dd5,stroke:#2e6295,color:#fff
+  classDef comp fill:#85bbf0,stroke:#5d82a8,color:#000
+  classDef db fill:#2e6295,stroke:#1d3f61,color:#fff
+  classDef ext fill:#8a8a8a,stroke:#6b6b6b,color:#fff
+
+  clientes["SPA / App móvil / BFF"]:::cont
+
+  subgraph GW["Amazon API Gateway (capa de integración)"]
+    sec["<b>AWS WAF + Lambda Authorizer</b><br/>OWASP Top 10, bloqueo IP/geo;<br/>valida token (firma, exp, aud, scopes)<br/>y prueba DPoP con anti-replay"]:::comp
+    rt["<b>Throttling + validación + enrutador /v1</b><br/>Rate limiting por cliente,<br/>esquema OpenAPI 3, versionado"]:::comp
+    sec --> rt
+  end
+
+  subgraph MESH["Amazon EKS · Service Mesh (Istio: mTLS entre servicios)"]
+    subgraph CLI["MS Clientes"]
+      cCtl["<b>ClienteController</b><br/>REST"]:::comp
+      cSvc["<b>ClienteService</b><br/>Agrega datos básicos + detalle<br/>(API Composition)"]:::comp
+      cCache["<b>CacheAside</b><br/>Clientes frecuentes<br/>TTL + invalidación por evento"]:::comp
+      cCtl --> cSvc --> cCache
+    end
+    subgraph MOV["MS Movimientos"]
+      mCtl["<b>MovimientoController</b><br/>REST · paginación"]:::comp
+      mSvc["<b>MovimientoService</b><br/>Filtros por fecha / cuenta"]:::comp
+      mCtl --> mSvc
+    end
+    subgraph INT["MS Integración Core (Anti-Corruption Layer)"]
+      iCore["<b>CoreAdapter</b><br/>Traduce modelo Core ↔ dominio"]:::comp
+      iComp["<b>ComplementarioAdapter</b>"]:::comp
+      iRes["<b>Resiliencia</b> (Resilience4j)<br/>Circuit Breaker, Retry,<br/>Timeout, Bulkhead"]:::comp
+      iCore --> iRes
+      iComp --> iRes
+    end
+  end
+
+  redis[("<b>ElastiCache Redis</b><br/>Multi-AZ · cifrado")]:::db
+  core["<b>Core Bancario</b><br/>(on-premise)"]:::ext
+  comp["<b>Sistema Complementario</b>"]:::ext
+  bus[["<b>Amazon MSK</b><br/>CDC del Core y eventos<br/>de acceso"]]:::db
+
+  clientes -- "HTTPS TLS 1.3<br/>+ token + DPoP" --> sec
+  rt -- "VPC Link" --> cCtl
+  rt -- "VPC Link" --> mCtl
+  cCache -- "GET/SET" --> redis
+  mSvc -- "Caché de páginas" --> redis
+  cSvc -- "gRPC · mTLS" --> iCore
+  cSvc -- "gRPC · mTLS" --> iComp
+  mSvc -- "gRPC · mTLS" --> iCore
+  iRes -- "Direct Connect + IPSec" --> core
+  iRes -- "REST · mTLS" --> comp
+  core -. "CDC (Debezium)" .-> bus
+  bus -. "Invalida caché" .-> cCache
+  cSvc -- "Evento de acceso" --> bus
+  mSvc -- "Evento de acceso" --> bus

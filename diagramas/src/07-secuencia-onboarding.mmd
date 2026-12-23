@@ -1,0 +1,28 @@
+sequenceDiagram
+  autonumber
+  actor N as Nuevo cliente
+  participant A as App móvil
+  participant O as MS Onboarding
+  participant V as Verificación biométrica (FacePhi / Jumio)
+  participant R as Registro Civil
+  participant K as Listas KYC / AML
+  participant C as Core (vía ACL)
+  participant I as Proveedor de Identidad
+  participant E as Bus de eventos
+
+  N->>A: Inicia el registro y acepta términos y consentimiento de datos
+  A->>V: Captura del documento (OCR) con el SDK
+  A->>V: Selfie con prueba de vida activa/pasiva
+  V->>R: Coteja cédula y foto oficial
+  R-->>V: Identidad confirmada
+  V-->>O: Resultado firmado: liveness, coincidencia facial y datos del documento (sin imágenes)
+  O->>K: Verifica listas restrictivas (PEP, OFAC, UAFE)
+  K-->>O: Sin coincidencias
+  O->>C: Crea o vincula al cliente
+  C-->>O: ID de cliente
+  O->>I: Crea la cuenta de usuario y registra el dispositivo / passkey
+  I-->>A: Usuario creado
+  N->>A: Define usuario y clave, activa huella o Face ID
+  O->>E: Publica ClienteRegistrado
+  E-->>N: Notificación de bienvenida (email + push)
+  Note over O,E: Cada paso genera un evento de auditoría.<br/>El banco no guarda imágenes ni plantillas biométricas, solo el resultado.
