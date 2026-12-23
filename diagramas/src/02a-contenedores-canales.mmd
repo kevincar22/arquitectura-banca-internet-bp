@@ -1,0 +1,25 @@
+flowchart LR
+  classDef person fill:#08427b,stroke:#052e56,color:#fff
+  classDef cont fill:#438dd5,stroke:#2e6295,color:#fff
+  classDef ext fill:#8a8a8a,stroke:#6b6b6b,color:#fff
+  cli["<b>Cliente BP</b><br/>[Persona]"]:::person
+  subgraph sys["Sistema de Banca por Internet BP (AWS)"]
+    spa["<b>SPA Web</b><br/>[Angular]<br/>Servida desde S3<br/>+ CloudFront"]:::cont
+    app["<b>App Móvil</b><br/>[Flutter]<br/>iOS / Android"]:::cont
+    edge["<b>Borde</b><br/>[CloudFront +<br/>WAF + Shield]<br/>CDN, anti-DDoS,<br/>reglas OWASP"]:::cont
+    bff["<b>BFF Web /<br/>Token Handler</b><br/>[NestJS en EKS]<br/>Cookie segura;<br/>tokens fuera<br/>del navegador"]:::cont
+    apigw["<b>API Gateway +<br/>Lambda Authorizer</b><br/>[Amazon API Gateway]<br/>Token y DPoP,<br/>throttling,<br/>versionado"]:::cont
+    ms["<b>Microservicios</b><br/>[Spring Boot<br/>en EKS]<br/>Detalle en<br/>la vista 2"]:::cont
+  end
+  idp["<b>Proveedor de<br/>Identidad</b><br/>[OAuth 2.0 / OIDC]"]:::ext
+  cli --> spa
+  cli --> app
+  spa -- "HTTPS<br/>+ cookie" --> edge
+  app -- "HTTPS<br/>+ DPoP" --> edge
+  edge -- "Web" --> bff
+  edge -- "Móvil" --> apigw
+  bff -- "Token<br/>+ DPoP" --> apigw
+  apigw -- "VPC<br/>Link" --> ms
+  app -. "Code<br/>+ PKCE" .-> idp
+  idp <-. "Code<br/>+ PKCE" .-> bff
+  idp -. "Claves (JWKS)" .-> apigw
