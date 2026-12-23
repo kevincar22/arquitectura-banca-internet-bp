@@ -1,0 +1,41 @@
+flowchart TB
+  classDef aws fill:#ff9900,stroke:#b36b00,color:#000
+  classDef db fill:#2e6295,stroke:#1d3f61,color:#fff
+  classDef ext fill:#8a8a8a,stroke:#6b6b6b,color:#fff
+
+  users["Clientes (web y móvil)"]:::ext
+  r53["<b>Route 53</b><br/>health checks y failover"]:::aws
+  cf["<b>CloudFront + WAF<br/>+ Shield Advanced</b>"]:::aws
+
+  subgraph P["Región primaria · us-east-1 (activa, 3 zonas de disponibilidad)"]
+    apigwP["<b>API Gateway</b><br/>+ Lambda Authorizer"]:::aws
+    eksP["<b>EKS</b><br/>nodos en 3 AZ<br/>HPA + Karpenter"]:::aws
+    mskP[["<b>MSK</b><br/>3 brokers"]]:::db
+    redisP[("<b>Redis</b><br/>Multi-AZ")]:::db
+    auroraP[("<b>Aurora</b><br/>writer + réplicas")]:::db
+    ddbP[("<b>DynamoDB</b><br/>+ S3")]:::db
+    apigwP --> eksP
+    eksP --> mskP & redisP & auroraP & ddbP
+  end
+
+  subgraph S["Región secundaria · us-east-2 (warm standby)"]
+    mskS[["<b>MSK</b><br/>réplica"]]:::db
+    redisS[("<b>Redis</b><br/>réplica")]:::db
+    auroraS[("<b>Aurora</b><br/>réplica global")]:::db
+    ddbS[("<b>DynamoDB</b><br/>+ S3")]:::db
+    eksS["<b>EKS</b><br/>capacidad mínima"]:::aws
+    apigwS["<b>API Gateway</b><br/>+ Lambda Authorizer"]:::aws
+    mskS & redisS & auroraS & ddbS --- eksS
+    eksS --- apigwS
+  end
+
+  onprem["<b>Centro de datos del banco</b><br/>Core + Sistema Complementario"]:::ext
+
+  users --> r53 --> cf --> apigwP
+  mskP == "MSK Replicator" ==> mskS
+  redisP == "Global Datastore" ==> redisS
+  auroraP == "Global Database" ==> auroraS
+  ddbP == "Global Tables<br/>+ S3 CRR" ==> ddbS
+  cf -. "conmutación" .-> apigwS
+  eksP -- "Direct Connect<br/>+ VPN de respaldo" --> onprem
+  eksS -- "Direct Connect" --> onprem
